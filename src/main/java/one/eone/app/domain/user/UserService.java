@@ -41,6 +41,7 @@ public class UserService {
 
         try {
             User savedUser = userRepository.saveAndFlush(newUser);
+            eventPublisher.publishEvent(new UserSignedUpEvent(savedUser.getId()));
             return SignupResponse.from(savedUser);
         } catch (DataIntegrityViolationException ex) {
             throw new BusinessException(UserErrorCode.USER_DUPLICATE_EMAIL);

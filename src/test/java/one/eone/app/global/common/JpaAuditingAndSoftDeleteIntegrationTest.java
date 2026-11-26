@@ -1,12 +1,7 @@
 package one.eone.app.global.common;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
+import one.eone.app.domain.role.Role;
 import one.eone.app.global.audit.SecurityAuditorAware;
 import one.eone.app.support.TestcontainersConfiguration;
 import org.junit.jupiter.api.AfterEach;
@@ -48,7 +43,7 @@ class JpaAuditingAndSoftDeleteIntegrationTest {
     void populatesAuditingFieldsAutomatically() {
         Long savedId = SecurityAuditorAware.callWithAuditor(101L, () ->
                 transactionTemplate.execute(status -> {
-                    AuditedRoleProbe probe = new AuditedRoleProbe("ROLE_AUDIT_TEST_1", "초기 이름");
+                    Role probe = Role.create("ROLE_AUDIT_TEST_1", "초기 이름", "설명");
                     entityManager.persist(probe);
                     entityManager.flush();
                     return probe.getId();
@@ -57,7 +52,7 @@ class JpaAuditingAndSoftDeleteIntegrationTest {
 
         SecurityAuditorAware.runWithAuditor(202L, () ->
                 transactionTemplate.executeWithoutResult(status -> {
-                    AuditedRoleProbe found = entityManager.find(AuditedRoleProbe.class, savedId);
+                    Role found = entityManager.find(Role.class, savedId);
                     assertThat(found).isNotNull();
                     found.rename("변경된 이름");
                     entityManager.flush();
@@ -65,7 +60,7 @@ class JpaAuditingAndSoftDeleteIntegrationTest {
         );
 
         transactionTemplate.executeWithoutResult(status -> {
-            AuditedRoleProbe verified = entityManager.find(AuditedRoleProbe.class, savedId);
+            Role verified = entityManager.find(Role.class, savedId);
             assertThat(verified).isNotNull();
             assertThat(verified.getCreatedAt()).isNotNull();
             assertThat(verified.getUpdatedAt()).isAfterOrEqualTo(verified.getCreatedAt());
@@ -77,68 +72,31 @@ class JpaAuditingAndSoftDeleteIntegrationTest {
     @Test
     @DisplayName("PostgreSQL Partial Unique Index로 활성 이메일 중복은 차단하고 소프트 삭제 후 재가입은 허용한다")
     void enforcesPartialUniqueIndexForSoftDeletedUsers() {
-        // 1. 첫 가입 성공
         jdbcTemplate.update(
                 "INSERT INTO users (email, password_hash, name, status) VALUES (?, ?, ?, ?)",
                 "rejoin@eone.one", "hashed-pw-1", "User1", "ACTIVE"
         );
 
-        // 2. 활성 상태(deleted_at IS NULL)에서 동일 이메일 INSERT 시 유니크 제약 위반 발생
         assertThatThrownBy(() -> jdbcTemplate.update(
                 "INSERT INTO users (email, password_hash, name, status) VALUES (?, ?, ?, ?)",
                 "rejoin@eone.one", "hashed-pw-2", "User2", "ACTIVE"
         )).isInstanceOf(DataIntegrityViolationException.class);
 
-        // 3. 첫 계정 소프트 삭제(탈퇴)
         jdbcTemplate.update(
                 "UPDATE users SET status = 'WITHDRAWN', deleted_at = CURRENT_TIMESTAMP WHERE email = ? AND deleted_at IS NULL",
                 "rejoin@eone.one"
         );
 
-        // 4. 탈퇴 후 동일 이메일 재가입 성공
         int inserted = jdbcTemplate.update(
                 "INSERT INTO users (email, password_hash, name, status) VALUES (?, ?, ?, ?)",
                 "rejoin@eone.one", "hashed-pw-3", "User3", "ACTIVE"
         );
         assertThat(inserted).isEqualTo(1);
 
-        // 5. 두 번째 계정까지 탈퇴하더라도 다중 소프트 삭제 이력이 충돌 없이 공존
         int secondWithdraw = jdbcTemplate.update(
                 "UPDATE users SET status = 'WITHDRAWN', deleted_at = CURRENT_TIMESTAMP WHERE email = ? AND deleted_at IS NULL",
                 "rejoin@eone.one"
         );
         assertThat(secondWithdraw).isEqualTo(1);
-    }
-
-    @Entity(name = "AuditedRoleProbe")
-    @Table(name = "roles")
-    static class AuditedRoleProbe extends BaseEntity {
-
-        @Id
-        @GeneratedValue(strategy = GenerationType.IDENTITY)
-        @SuppressWarnings("NullAway.Init")
-        private Long id;
-
-        @Column(name = "code", nullable = false, unique = true, length = 50)
-        private String code;
-
-        @Column(name = "name", nullable = false, length = 100)
-        private String name;
-
-        protected AuditedRoleProbe() {
-        }
-
-        AuditedRoleProbe(String code, String name) {
-            this.code = code;
-            this.name = name;
-        }
-
-        void rename(String newName) {
-            this.name = newName;
-        }
-
-        Long getId() {
-            return id;
-        }
     }
 }
