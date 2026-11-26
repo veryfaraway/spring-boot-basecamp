@@ -1,0 +1,20 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:${POSTGRES_PORT:5432}/${POSTGRES_DB:basecamp}
+    username: ${POSTGRES_USER:basecamp}
+    password: ${POSTGRES_PASSWORD:basecamp}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    properties:
+      hibernate:
+        format_sql: true
+
+management:
+  endpoint:
+    health:
+      show-details: always
+
+logging:
+  level:
+    one.eone.app: DEBUG
+    org.hibernate.SQL: DEBUG
