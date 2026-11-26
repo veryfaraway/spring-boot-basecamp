@@ -1,0 +1,134 @@
+package one.eone.app.global.error;
+
+import jakarta.validation.ConstraintViolationException;
+import java.util.List;
+import java.util.Locale;
+import one.eone.app.global.common.ApiResponse;
+import one.eone.app.global.common.ApiResponse.FieldErrorDetail;
+import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.validation.BindException;
+import org.springframework.validation.FieldError;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
+
+@RestControllerAdvice
+public class GlobalExceptionHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    @ExceptionHandler(BusinessException.class)
+    public ResponseEntity<ApiResponse<Void>> handleBusinessException(BusinessException ex) {
+        ErrorCode errorCode = ex.getErrorCode();
+        log.warn("Business exception handled: code={}, message={}", errorCode.getCode(), ex.getMessage());
+        String message = ex.getMessage() != null ? ex.getMessage() : errorCode.getMessage();
+        return ResponseEntity
+                .status(errorCode.getStatus())
+                .body(ApiResponse.error(errorCode, message));
+    }
+
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<ApiResponse<Void>> handleMethodArgumentNotValid(MethodArgumentNotValidException ex) {
+        List<FieldErrorDetail> fieldErrors = ex.getBindingResult().getFieldErrors().stream()
+                .map(this::toFieldErrorDetail)
+                .toList();
+        return ResponseEntity
+                .status(CommonErrorCode.INVALID_INPUT_VALUE.getStatus())
+                .body(ApiResponse.error(CommonErrorCode.INVALID_INPUT_VALUE, fieldErrors));
+    }
+
+    @ExceptionHandler(BindException.class)
+    public ResponseEntity<ApiResponse<Void>> handleBindException(BindException ex) {
+        List<FieldErrorDetail> fieldErrors = ex.getBindingResult().getFieldErrors().stream()
+                .map(this::toFieldErrorDetail)
+                .toList();
+        return ResponseEntity
+                .status(CommonErrorCode.INVALID_INPUT_VALUE.getStatus())
+                .body(ApiResponse.error(CommonErrorCode.INVALID_INPUT_VALUE, fieldErrors));
+    }
+
+    @ExceptionHandler(ConstraintViolationException.class)
+    public ResponseEntity<ApiResponse<Void>> handleConstraintViolation(ConstraintViolationException ex) {
+        List<FieldErrorDetail> fieldErrors = ex.getConstraintViolations().stream()
+                .map(violation -> new FieldErrorDetail(
+                        violation.getPropertyPath().toString(),
+                        maskIfSensitive(violation.getPropertyPath().toString(), violation.getInvalidValue()),
+                        violation.getMessage()
+                ))
+                .toList();
+        return ResponseEntity
+                .status(CommonErrorCode.INVALID_INPUT_VALUE.getStatus())
+                .body(ApiResponse.error(CommonErrorCode.INVALID_INPUT_VALUE, fieldErrors));
+    }
+
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<ApiResponse<Void>> handleMissingParameter(MissingServletRequestParameterException ex) {
+        List<FieldErrorDetail> fieldErrors = List.of(
+                new FieldErrorDetail(ex.getParameterName(), null, "필수 요청 파라미터가 누락되었습니다.")
+        );
+        return ResponseEntity
+                .status(CommonErrorCode.INVALID_INPUT_VALUE.getStatus())
+                .body(ApiResponse.error(CommonErrorCode.INVALID_INPUT_VALUE, fieldErrors));
+    }
+
+    @ExceptionHandler({MethodArgumentTypeMismatchException.class, HttpMessageNotReadableException.class})
+    public ResponseEntity<ApiResponse<Void>> handleInvalidTypeOrBody(Exception ex) {
+        log.debug("Malformed request parameter or body: {}", ex.getMessage());
+        return ResponseEntity
+                .status(CommonErrorCode.INVALID_TYPE_VALUE.getStatus())
+                .body(ApiResponse.error(CommonErrorCode.INVALID_TYPE_VALUE));
+    }
+
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<ApiResponse<Void>> handleNoResourceFound(NoResourceFoundException ex) {
+        return ResponseEntity
+                .status(CommonErrorCode.RESOURCE_NOT_FOUND.getStatus())
+                .body(ApiResponse.error(CommonErrorCode.RESOURCE_NOT_FOUND));
+    }
+
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<ApiResponse<Void>> handleMethodNotSupported(HttpRequestMethodNotSupportedException ex) {
+        return ResponseEntity
+                .status(CommonErrorCode.METHOD_NOT_ALLOWED.getStatus())
+                .body(ApiResponse.error(CommonErrorCode.METHOD_NOT_ALLOWED));
+    }
+
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ApiResponse<Void>> handleUnexpectedException(Exception ex) {
+        log.error("Unhandled exception occurred", ex);
+        return ResponseEntity
+                .status(CommonErrorCode.INTERNAL_SERVER_ERROR.getStatus())
+                .body(ApiResponse.error(CommonErrorCode.INTERNAL_SERVER_ERROR));
+    }
+
+    private FieldErrorDetail toFieldErrorDetail(FieldError fieldError) {
+        String field = fieldError.getField();
+        String reason = fieldError.getDefaultMessage() != null
+                ? fieldError.getDefaultMessage()
+                : "유효하지 않은 값입니다.";
+        return new FieldErrorDetail(
+                field,
+                maskIfSensitive(field, fieldError.getRejectedValue()),
+                reason
+        );
+    }
+
+    private @Nullable String maskIfSensitive(String fieldName, @Nullable Object rejectedValue) {
+        if (rejectedValue == null) {
+            return null;
+        }
+        String normalized = fieldName.toLowerCase(Locale.ROOT);
+        if (normalized.contains("password") || normalized.contains("secret") || normalized.contains("token")) {
+            return "[REDACTED]";
+        }
+        return String.valueOf(rejectedValue);
+    }
+}
