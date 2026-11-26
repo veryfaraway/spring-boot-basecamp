@@ -24,6 +24,7 @@ dependencies {
     implementation(libs.spring.boot.starter.data.jpa)
     implementation(libs.spring.boot.starter.flyway)
     implementation(libs.spring.boot.starter.actuator)
+    implementation(libs.spring.security.crypto)
     implementation(libs.flyway.database.postgresql)
 
     runtimeOnly(libs.postgresql)
