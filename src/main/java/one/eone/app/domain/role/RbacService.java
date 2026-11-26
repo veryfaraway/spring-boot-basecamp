@@ -7,13 +7,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import one.eone.app.domain.audit.SecurityAuditEvent;
+import one.eone.app.domain.audit.SecurityAuditEventType;
 import one.eone.app.domain.role.RolePermissionRepository.RolePermissionProjection;
 import one.eone.app.domain.user.UserSignedUpEvent;
+import one.eone.app.global.audit.SecurityAuditorAware;
 import one.eone.app.global.config.CacheConfig;
 import one.eone.app.global.error.BusinessException;
 import one.eone.app.global.security.UserAuthorityResolver;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -29,17 +33,23 @@ public class RbacService implements UserAuthorityResolver {
     private final PermissionRepository permissionRepository;
     private final UserRoleRepository userRoleRepository;
     private final RolePermissionRepository rolePermissionRepository;
+    private final SecurityAuditorAware securityAuditorAware;
+    private final ApplicationEventPublisher eventPublisher;
 
     public RbacService(
             RoleRepository roleRepository,
             PermissionRepository permissionRepository,
             UserRoleRepository userRoleRepository,
-            RolePermissionRepository rolePermissionRepository
+            RolePermissionRepository rolePermissionRepository,
+            SecurityAuditorAware securityAuditorAware,
+            ApplicationEventPublisher eventPublisher
     ) {
         this.roleRepository = roleRepository;
         this.permissionRepository = permissionRepository;
         this.userRoleRepository = userRoleRepository;
         this.rolePermissionRepository = rolePermissionRepository;
+        this.securityAuditorAware = securityAuditorAware;
+        this.eventPublisher = eventPublisher;
     }
 
     @Override
@@ -102,6 +112,14 @@ public class RbacService implements UserAuthorityResolver {
                 .map(Permission::getCode)
                 .sorted(Comparator.naturalOrder())
                 .toList();
+
+        eventPublisher.publishEvent(new SecurityAuditEvent(
+                securityAuditorAware.getCurrentAuditor().orElse(null),
+                SecurityAuditEventType.ROLE_PERMISSIONS_UPDATED,
+                "role:" + role.getCode(),
+                null,
+                Map.of("roleId", role.getId(), "permissions", sortedCodes)
+        ));
 
         return new RoleDetailResponse(
                 role.getId(),

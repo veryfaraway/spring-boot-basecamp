@@ -1,7 +1,11 @@
 package one.eone.app.domain.auth;
 
+import java.time.Duration;
 import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
+import one.eone.app.domain.audit.SecurityAuditEvent;
+import one.eone.app.domain.audit.SecurityAuditEventType;
 import one.eone.app.domain.user.User;
 import one.eone.app.domain.user.UserRepository;
 import one.eone.app.domain.user.UserWithdrawnEvent;
@@ -11,6 +15,7 @@ import one.eone.app.global.security.SecurityErrorCode;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -26,28 +31,35 @@ import org.springframework.util.StringUtils;
 @Transactional(readOnly = true)
 public class AuthService {
 
+    public static final int MAX_FAILED_LOGIN_ATTEMPTS = 5;
+    public static final Duration ACCOUNT_LOCK_DURATION = Duration.ofMinutes(15);
+
     private static final Logger log = LoggerFactory.getLogger(AuthService.class);
 
     private final AuthenticationManager authenticationManager;
     private final UserRepository userRepository;
     private final RefreshTokenRepository refreshTokenRepository;
     private final JwtTokenProvider jwtTokenProvider;
+    private final ApplicationEventPublisher eventPublisher;
 
     public AuthService(
             AuthenticationManager authenticationManager,
             UserRepository userRepository,
             RefreshTokenRepository refreshTokenRepository,
-            JwtTokenProvider jwtTokenProvider
+            JwtTokenProvider jwtTokenProvider,
+            ApplicationEventPublisher eventPublisher
     ) {
         this.authenticationManager = authenticationManager;
         this.userRepository = userRepository;
         this.refreshTokenRepository = refreshTokenRepository;
         this.jwtTokenProvider = jwtTokenProvider;
+        this.eventPublisher = eventPublisher;
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = BusinessException.class)
     public TokenResponse login(LoginRequest request, ClientRequestMetadata metadata) {
         String normalizedEmail = User.normalizeEmail(request.email());
+        Instant now = Instant.now();
 
         Authentication authentication;
         try {
@@ -55,10 +67,26 @@ public class AuthService {
                     new UsernamePasswordAuthenticationToken(normalizedEmail, request.password())
             );
         } catch (LockedException ex) {
+            User lockedUser = userRepository.findByEmailAndDeletedAtIsNull(normalizedEmail).orElse(null);
+            eventPublisher.publishEvent(new SecurityAuditEvent(
+                    lockedUser != null ? lockedUser.getId() : null,
+                    SecurityAuditEventType.LOGIN_FAILED,
+                    "email:" + normalizedEmail,
+                    metadata.clientIp(),
+                    Map.of("reason", "ACCOUNT_ALREADY_LOCKED")
+            ));
             throw new BusinessException(AuthErrorCode.ACCOUNT_LOCKED);
         } catch (BadCredentialsException ex) {
+            handleFailedCredentials(normalizedEmail, metadata, now);
             throw new BusinessException(AuthErrorCode.INVALID_CREDENTIALS);
         } catch (AuthenticationException ex) {
+            eventPublisher.publishEvent(new SecurityAuditEvent(
+                    null,
+                    SecurityAuditEventType.LOGIN_FAILED,
+                    "email:" + normalizedEmail,
+                    metadata.clientIp(),
+                    Map.of("reason", ex.getClass().getSimpleName())
+            ));
             throw new BusinessException(AuthErrorCode.INVALID_CREDENTIALS);
         }
 
@@ -66,13 +94,20 @@ public class AuthService {
             throw new BusinessException(AuthErrorCode.INVALID_CREDENTIALS);
         }
 
-        Instant now = Instant.now();
         User user = userRepository.findByIdAndDeletedAtIsNull(principal.userId())
                 .orElseThrow(() -> new BusinessException(AuthErrorCode.INVALID_CREDENTIALS));
         if (user.isCurrentlyLocked(now)) {
             throw new BusinessException(AuthErrorCode.ACCOUNT_LOCKED);
         }
         user.recordLoginSuccess();
+
+        eventPublisher.publishEvent(new SecurityAuditEvent(
+                user.getId(),
+                SecurityAuditEventType.LOGIN_SUCCESS,
+                "user:" + user.getId(),
+                metadata.clientIp(),
+                Map.of("email", user.getEmail())
+        ));
 
         String tokenFamilyId = UUID.randomUUID().toString();
         return issueAndPersistTokenPair(user, tokenFamilyId, metadata, now);
@@ -96,6 +131,13 @@ public class AuthService {
                     storedToken.getTokenFamilyId(),
                     revokedCount
             );
+            eventPublisher.publishEvent(new SecurityAuditEvent(
+                    storedToken.getUserId(),
+                    SecurityAuditEventType.REFRESH_TOKEN_REUSE_DETECTED,
+                    "tokenFamily:" + storedToken.getTokenFamilyId(),
+                    metadata.clientIp(),
+                    Map.of("revokedCount", revokedCount)
+            ));
             throw new BusinessException(AuthErrorCode.REFRESH_TOKEN_REUSED);
         }
 
@@ -132,6 +174,53 @@ public class AuthService {
     @Transactional
     public void onUserWithdrawn(UserWithdrawnEvent event) {
         refreshTokenRepository.revokeAllByUserId(event.userId());
+    }
+
+    private void handleFailedCredentials(
+            String normalizedEmail,
+            ClientRequestMetadata metadata,
+            Instant now
+    ) {
+        User existingUser = userRepository.findByEmailAndDeletedAtIsNull(normalizedEmail).orElse(null);
+        if (existingUser == null) {
+            eventPublisher.publishEvent(new SecurityAuditEvent(
+                    null,
+                    SecurityAuditEventType.LOGIN_FAILED,
+                    "email:" + normalizedEmail,
+                    metadata.clientIp(),
+                    Map.of("reason", "USER_NOT_FOUND")
+            ));
+            return;
+        }
+
+        boolean newlyLocked = existingUser.recordLoginFailure(
+                MAX_FAILED_LOGIN_ATTEMPTS,
+                ACCOUNT_LOCK_DURATION,
+                now
+        );
+        userRepository.flush();
+
+        eventPublisher.publishEvent(new SecurityAuditEvent(
+                existingUser.getId(),
+                SecurityAuditEventType.LOGIN_FAILED,
+                "user:" + existingUser.getId(),
+                metadata.clientIp(),
+                Map.of("failedAttempts", existingUser.getFailedLoginAttempts())
+        ));
+
+        if (newlyLocked) {
+            eventPublisher.publishEvent(new SecurityAuditEvent(
+                    existingUser.getId(),
+                    SecurityAuditEventType.ACCOUNT_LOCKED,
+                    "user:" + existingUser.getId(),
+                    metadata.clientIp(),
+                    Map.of(
+                            "failedAttempts", existingUser.getFailedLoginAttempts(),
+                            "lockMinutes", ACCOUNT_LOCK_DURATION.toMinutes()
+                    )
+            ));
+            throw new BusinessException(AuthErrorCode.ACCOUNT_LOCKED);
+        }
     }
 
     private TokenResponse issueAndPersistTokenPair(
