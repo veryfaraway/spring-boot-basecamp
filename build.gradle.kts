@@ -26,6 +26,7 @@ dependencies {
     implementation(libs.spring.boot.starter.security)
     implementation(libs.spring.boot.starter.oauth2.resource.server)
     implementation(libs.spring.boot.starter.actuator)
+    implementation(libs.springdoc.openapi.starter.webmvc.ui)
     implementation(libs.flyway.database.postgresql)
 
     runtimeOnly(libs.postgresql)

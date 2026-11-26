@@ -5,11 +5,14 @@ import java.util.List;
 import java.util.Locale;
 import one.eone.app.global.common.ApiResponse;
 import one.eone.app.global.common.ApiResponse.FieldErrorDetail;
+import one.eone.app.global.security.SecurityErrorCode;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.BindException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
@@ -99,6 +102,20 @@ public class GlobalExceptionHandler {
         return ResponseEntity
                 .status(CommonErrorCode.METHOD_NOT_ALLOWED.getStatus())
                 .body(ApiResponse.error(CommonErrorCode.METHOD_NOT_ALLOWED));
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ApiResponse<Void>> handleAccessDeniedException(AccessDeniedException ex) {
+        return ResponseEntity
+                .status(SecurityErrorCode.ACCESS_DENIED.getStatus())
+                .body(ApiResponse.error(SecurityErrorCode.ACCESS_DENIED));
+    }
+
+    @ExceptionHandler(AuthenticationException.class)
+    public ResponseEntity<ApiResponse<Void>> handleAuthenticationException(AuthenticationException ex) {
+        return ResponseEntity
+                .status(SecurityErrorCode.UNAUTHORIZED.getStatus())
+                .body(ApiResponse.error(SecurityErrorCode.UNAUTHORIZED));
     }
 
     @ExceptionHandler(Exception.class)
