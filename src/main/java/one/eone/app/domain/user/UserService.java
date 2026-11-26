@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.Set;
 import one.eone.app.global.error.BusinessException;
 import one.eone.app.global.error.CommonErrorCode;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -16,10 +17,16 @@ public class UserService {
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+    private final ApplicationEventPublisher eventPublisher;
 
-    public UserService(UserRepository userRepository, PasswordEncoder passwordEncoder) {
+    public UserService(
+            UserRepository userRepository,
+            PasswordEncoder passwordEncoder,
+            ApplicationEventPublisher eventPublisher
+    ) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional
@@ -74,6 +81,7 @@ public class UserService {
     public void withdraw(Long userId) {
         User user = findActiveUserById(userId);
         user.withdraw(Instant.now());
+        eventPublisher.publishEvent(new UserWithdrawnEvent(userId));
     }
 
     private User findActiveUserById(Long userId) {
