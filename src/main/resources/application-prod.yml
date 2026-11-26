@@ -21,3 +21,9 @@ logging:
   level:
     root: INFO
     one.eone.app: INFO
+
+app:
+  security:
+    jwt:
+      secret: ${JWT_SECRET}
+      cookie-secure: ${JWT_COOKIE_SECURE:true}

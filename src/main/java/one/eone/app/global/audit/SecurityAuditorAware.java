@@ -2,8 +2,11 @@ package one.eone.app.global.audit;
 
 import java.util.Optional;
 import java.util.function.Supplier;
+import one.eone.app.global.security.AuthenticatedUser;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.AuditorAware;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 
 @Component("securityAuditorAware")
@@ -13,7 +16,18 @@ public class SecurityAuditorAware implements AuditorAware<Long> {
 
     @Override
     public Optional<Long> getCurrentAuditor() {
-        return Optional.ofNullable(SCOPED_AUDITOR.get());
+        Long scoped = SCOPED_AUDITOR.get();
+        if (scoped != null) {
+            return Optional.of(scoped);
+        }
+
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication != null
+                && authentication.isAuthenticated()
+                && authentication.getPrincipal() instanceof AuthenticatedUser user) {
+            return Optional.of(user.userId());
+        }
+        return Optional.empty();
     }
 
     public static <T> T callWithAuditor(Long actorId, Supplier<T> action) {

@@ -10,9 +10,14 @@ import one.eone.app.global.filter.MdcTraceFilter;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -31,7 +36,13 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(controllers = GlobalExceptionHandlerSliceTest.TestProbeController.class)
-@Import({JacksonConfig.class, MdcTraceFilter.class, GlobalExceptionHandler.class, GlobalExceptionHandlerSliceTest.TestProbeController.class})
+@Import({
+        JacksonConfig.class,
+        MdcTraceFilter.class,
+        GlobalExceptionHandler.class,
+        GlobalExceptionHandlerSliceTest.TestProbeController.class,
+        GlobalExceptionHandlerSliceTest.ProbeSecurityConfig.class
+})
 class GlobalExceptionHandlerSliceTest {
 
     @Autowired
@@ -156,6 +167,18 @@ class GlobalExceptionHandlerSliceTest {
         @GetMapping("/unexpected-error")
         ApiResponse<Void> unexpectedError() {
             throw new IllegalStateException("DB internal SQL syntax detail leaked");
+        }
+    }
+
+    @TestConfiguration(proxyBeanMethods = false)
+    static class ProbeSecurityConfig {
+
+        @Bean
+        SecurityFilterChain probeSecurityFilterChain(HttpSecurity http) throws Exception {
+            return http
+                    .csrf(AbstractHttpConfigurer::disable)
+                    .authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
+                    .build();
         }
     }
 }
