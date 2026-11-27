@@ -7,6 +7,7 @@
 - **3분 내 기동**: `docker compose up -d` → `./gradlew bootRun` 두 줄이면 DB 마이그레이션부터 Swagger UI까지 즉시 동작합니다.
 - **10초 만에 내 프로젝트로 전환**: `./scripts/init-project.sh` 실행 한 번으로 패키지(`one.eone.app`)·프로젝트명·메인 클래스를 일괄 치환합니다.
 - **AI-Ready 워크스페이스**: [`AGENTS.md`](./AGENTS.md), [`CLAUDE.md`](./CLAUDE.md), [`.agents/skills/`](./.agents/skills)가 기본 탑재되어 AI 코딩 에이전트가 프로젝트 아키텍처 규칙을 그대로 따릅니다.
+- **설계 배경 & 전체 아키텍처 해설**: [**Spring Boot 4 실전 베이스캠프 — 0편(프롤로그)**](https://blog.eone.one/dev/spring-boot-4-basecamp-prologue/)
 
 ---
 
@@ -24,15 +25,15 @@
 |---|---|---|
 | **Language** | **Java 25 LTS** | Gradle Java Toolchain (`25`), `record`·Pattern Matching 적극 활용 |
 | **Framework** | **Spring Boot 4** (`4.1.x`) | Spring Framework 7, Jakarta EE 11, 모듈형 Starter |
-| **Build** | **Gradle (Kotlin DSL)** | `gradle/libs.versions.toml` Version Catalog 중앙 관리 |
+| **Build** | **Gradle 9.4 (Kotlin DSL)** | `gradle/libs.versions.toml` Version Catalog 중앙 관리 |
 | **Null-Safety** | **JSpecify** | 패키지 단위 `@NullMarked` 및 `@Nullable` 표준 적용 |
 | **JSON** | **Jackson 3** | `tools.jackson.*` (`JsonMapper`) 기본 엔진 |
-| **Persistence** | **Spring Data JPA (Hibernate 7)** | `open-in-view: false` 고정, Specification 동적 조건 조합 |
+| **Persistence** | **Spring Data JPA (Hibernate 7)** | `open-in-view: false` 고정, 도메인 행위 메서드 · Partial Unique Index |
 | **Database & Migration** | **PostgreSQL 17 + Flyway** | `compose.yaml` 제공, `ddl-auto: validate`, 코어/메뉴 SQL 분리 |
 | **Security & JWT** | **Spring Security 7 + `NimbusJwt`** | Lambda DSL, `spring-security-oauth2-jose`, 401/403 JSON 응답 통일 |
 | **Cache** | **Spring Cache + Caffeine** | 권한·메뉴 로컬 캐싱 및 변경 시 즉시 무효화 (추후 Redis 전환 용이) |
-| **API Docs** | **SpringDoc OpenAPI 3.x** | Swagger UI + Bearer JWT 인증 연동 |
-| **Testing** | **JUnit 6 + AssertJ + Testcontainers** | `@ServiceConnection`, 단위·슬라이스·통합·ArchUnit 계층화 |
+| **API Docs** | **SpringDoc OpenAPI** (`3.2.x`) | Swagger UI + Bearer JWT 인증 연동 |
+| **Testing** | **JUnit 6 + AssertJ + Testcontainers** | `@ServiceConnection`, 단위·슬라이스·통합·ArchUnit(`1.5.x`) 계층화 |
 
 ---
 
@@ -60,6 +61,8 @@ docker compose up -d
 
 - **Swagger UI**: `http://localhost:8080/swagger-ui.html`
 - **Health Check**: `http://localhost:8080/actuator/health`
+
+> `local` 프로파일은 별도 설정 없이 기본값으로 즉시 실행됩니다. 로컬 DB 포트 변경이나 운영(`prod`) 환경에 주입할 환경변수 목록은 [`.env.example`](./.env.example)을 참고하세요.
 
 ### 3. 전체 테스트 실행 (단위 + 슬라이스 + Testcontainers + ArchUnit)
 ```bash
@@ -163,9 +166,26 @@ src/main/java/one/eone/app/
 
 ---
 
-## 설계 배경 & 연재 아티클
+## 설계 배경 & 연재 아티클 (`Spring Boot 4 실전 베이스캠프`)
 
-이 템플릿의 모든 아키텍처 의사결정과 트레이드오프는 **[blog.eone.one](https://blog.eone.one)**의 12부작 시리즈 **`Spring Boot 4 실전 베이스캠프`**(0～11편)에서 단계별 Git 태그(`step-01` ～ `step-10`, `v1.0.0`)와 함께 상세히 다룹니다.
+이 템플릿의 모든 아키텍처 의사결정과 트레이드오프는 **[blog.eone.one](https://blog.eone.one)** 의 12부작 시리즈에서 단계별 Git 태그와 함께 상세히 다룹니다. 원하는 단계의 코드를 `git checkout <태그>`로 직접 확인하며 읽으실 수 있습니다.
+
+| 편 | Git Tag | 주제 및 아티클 링크 |
+|---|---|---|
+| **0편** | `main` | [**프롤로그: 클론 후 3분 만에 도는 백엔드 템플릿 설계기**](https://blog.eone.one/dev/spring-boot-4-basecamp-prologue/) |
+| **1편** | `step-01` | [**프로젝트 구조와 패키지 전략: `global`·`domain` 단방향 경계와 ArchUnit**](https://blog.eone.one/dev/spring-boot-4-project-package-structure/) |
+| **2편** | `step-02` | [**공통 응답(`ApiResponse`)과 전역 예외 처리: `ErrorCode`와 Jackson 3**](https://blog.eone.one/dev/spring-boot-4-api-response-exception-handling/) |
+| **3편** | `step-03` | [**JPA 기본 설계: `BaseEntity` 감사 자동화와 소프트 삭제 Partial Unique Index**](https://blog.eone.one/dev/spring-boot-4-jpa-auditing-soft-delete/) |
+| **4편** | `step-04` | [**사용자 도메인과 회원가입: BCrypt 해싱과 동시 가입 충돌 방어**](https://blog.eone.one/dev/spring-boot-4-user-signup-concurrency/) |
+| **5편** | `step-05` | [**Spring Security 7 동작 원리와 공식 `NimbusJwt` 로그인**](https://blog.eone.one/dev/spring-security-7-architecture-jwt-login/) |
+| **6편** | `step-06` | [**JWT 검증 필터와 401·403 JSON 에러 응답 통일 · OpenAPI 연동**](https://blog.eone.one/dev/spring-security-7-jwt-filter-401-403/) |
+| **7편** | `step-07` | [**Refresh Token Rotation(RTR)과 토큰 탈취 재사용 탐지 · 로그아웃**](https://blog.eone.one/dev/spring-boot-jwt-refresh-rotation-logout/) |
+| **8편** | `step-08` | [**3단 RBAC 권한 설계: `Role`·`Permission` 분리와 Caffeine 캐시 즉시 무효화**](https://blog.eone.one/dev/spring-security-rbac-role-permission/) |
+| **9편** | `step-09` | [**계층형 메뉴 관리: O(N) 인메모리 트리 조립과 완전 탈착형 모듈 설계**](https://blog.eone.one/dev/spring-boot-hierarchical-menu-tree-rbac/) |
+| **10편** | `step-10` | [**4계층 테스트 전략과 운영 체크리스트: 계정 잠금 · 감사 로그 · CI**](https://blog.eone.one/dev/spring-boot-4-testing-production-checklist/) |
+| **11편** | `v1.0.0` | [**에필로그: `init-project.sh` 전환 검증 회고와 확장 로드맵**](https://blog.eone.one/dev/spring-boot-4-basecamp-epilogue-roadmap/) |
+
+---
 
 ## License
 
