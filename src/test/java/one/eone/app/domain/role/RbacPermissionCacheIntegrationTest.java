@@ -89,7 +89,7 @@ class RbacPermissionCacheIntegrationTest {
         // 2. 일반 사용자 내 프로필 조회 -> ROLE_USER, USER_READ, USER_WRITE 확인 (캐시 적재)
         HttpResponse<String> meRes = getWithBearer("/api/v1/users/me", memberToken);
         assertThat(meRes.statusCode()).isEqualTo(HttpStatus.OK.value());
-        assertThat(rbacService.resolveAuthorities(memberId))
+        assertThat(rbacService.resolveAuthorities(memberId).orElseThrow())
                 .contains("ROLE_USER", "USER_READ", "USER_WRITE")
                 .doesNotContain("ROLE_READ");
 
@@ -99,7 +99,7 @@ class RbacPermissionCacheIntegrationTest {
         assertThat(jsonMapper.readTree(forbiddenRes.body()).get("error").get("code").asString())
                 .isEqualTo(SecurityErrorCode.ACCESS_DENIED.getCode());
 
-        // 4. 관리자가 ROLE_USER에 ROLE_READ 권한을 실시간 추가 -> @CacheEvict(allEntries = true) 동작
+        // 4. 관리자가 ROLE_USER에 ROLE_READ 권한을 실시간 추가 -> 커밋 직후(AFTER_COMMIT) 권한 캐시 전체 무효화
         Role userRole = roleRepository.findByCode("ROLE_USER").orElseThrow();
         HttpResponse<String> updatePermRes = putWithBearer(
                 "/api/v1/admin/roles/" + userRole.getId() + "/permissions",

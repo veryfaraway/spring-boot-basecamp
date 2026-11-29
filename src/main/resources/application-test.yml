@@ -9,3 +9,10 @@ spring:
 logging:
   level:
     one.eone.app: DEBUG
+
+app:
+  security:
+    jwt:
+      secret: test-only-hmac-sha256-secret-key-at-least-32-bytes-long
+    cors:
+      allowed-origins: http://localhost:5173

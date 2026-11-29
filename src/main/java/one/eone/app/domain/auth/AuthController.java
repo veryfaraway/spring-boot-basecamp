@@ -118,13 +118,16 @@ public class AuthController {
         return null;
     }
 
+    /**
+     * 클라이언트 IP는 {@code request.getRemoteAddr()}만 신뢰한다.
+     *
+     * <p>{@code X-Forwarded-For}를 직접 파싱하면 누구나 헤더 한 줄로 감사 로그의 IP를 위조할 수 있다.
+     * 프록시/로드밸런서 뒤에서는 {@code server.forward-headers-strategy=native}로 서블릿 컨테이너(Tomcat
+     * {@code RemoteIpValve})가 <em>신뢰된 프록시에서 온 헤더만</em> 반영해 remoteAddr를 교체하도록 맡긴다.
+     */
     private ClientRequestMetadata extractMetadata(HttpServletRequest request) {
-        String forwardedFor = request.getHeader("X-Forwarded-For");
-        String clientIp = StringUtils.hasText(forwardedFor)
-                ? forwardedFor.split(",")[0].trim()
-                : request.getRemoteAddr();
         String userAgent = request.getHeader(HttpHeaders.USER_AGENT);
-        return new ClientRequestMetadata(clientIp, userAgent);
+        return new ClientRequestMetadata(request.getRemoteAddr(), userAgent);
     }
 
     private ResponseCookie buildRefreshCookie(String refreshToken, long maxAgeSeconds) {

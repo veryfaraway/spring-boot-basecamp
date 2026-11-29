@@ -1,3 +1,9 @@
+server:
+  # 로드밸런서/리버스 프록시가 붙인 X-Forwarded-* 헤더를 Tomcat RemoteIpValve가 처리한다.
+  # 기본 신뢰 프록시는 사설 대역(10/8, 172.16/12, 192.168/16, 127/8 등)뿐이므로 외부에서 위조한 헤더는 무시된다.
+  # 프록시 대역이 다르면 server.tomcat.remoteip.internal-proxies 로 명시한다.
+  forward-headers-strategy: ${SERVER_FORWARD_HEADERS_STRATEGY:native}
+
 spring:
   datasource:
     url: ${DB_URL}
@@ -21,6 +27,13 @@ logging:
   level:
     root: INFO
     one.eone.app: INFO
+
+# 운영에서는 API 문서를 기본 비공개. 내부망 스테이징 등에서만 SPRINGDOC_ENABLED=true 로 연다.
+springdoc:
+  api-docs:
+    enabled: ${SPRINGDOC_ENABLED:false}
+  swagger-ui:
+    enabled: ${SPRINGDOC_ENABLED:false}
 
 app:
   security:

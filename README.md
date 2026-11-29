@@ -56,13 +56,25 @@ docker compose up -d
 
 ### 2. 애플리케이션 실행
 ```bash
-./gradlew bootRun --args='--spring.profiles.active=local'
+./gradlew bootRun
 ```
 
 - **Swagger UI**: `http://localhost:8080/swagger-ui.html`
 - **Health Check**: `http://localhost:8080/actuator/health`
 
-> `local` 프로파일은 별도 설정 없이 기본값으로 즉시 실행됩니다. 로컬 DB 포트 변경이나 운영(`prod`) 환경에 주입할 환경변수 목록은 [`.env.example`](./.env.example)을 참고하세요.
+> `./gradlew bootRun`은 `local` 프로파일을 기본으로 사용합니다(`SPRING_PROFILES_ACTIVE` 또는 `--args='--spring.profiles.active=...'`로 덮어쓰기 가능).
+> `application.yml`에는 **의도적으로 기본 프로파일과 기본 JWT secret이 없습니다.** IDE나 `java -jar`로 실행할 때는 `--spring.profiles.active=local`을 직접 지정하세요. 프로파일 없이 실행하면 기동 단계에서 즉시 실패합니다(fail-fast).
+> 로컬 DB 포트 변경이나 운영(`prod`) 환경에 주입할 환경변수 목록은 [`.env.example`](./.env.example)을 참고하세요.
+
+### 운영(`prod`) 배포 전 체크
+| 항목 | 설정 | 기본 동작 |
+|---|---|---|
+| JWT 서명 키 | `JWT_SECRET` (32바이트 이상) | **필수**. 없으면 기동 실패 |
+| 프록시 뒤 클라이언트 IP | `SERVER_FORWARD_HEADERS_STRATEGY` | `native` (Tomcat `RemoteIpValve`, 사설 대역 프록시만 신뢰) |
+| CORS 허용 Origin | `CORS_ALLOWED_ORIGINS` (쉼표 구분, `*` 금지) | 비어 있음 = 교차 출처 차단 |
+| API 문서 | `SPRINGDOC_ENABLED` | `false` (운영에서 Swagger 비공개) |
+| 만료 Refresh Token 정리 | `JWT_REFRESH_CLEANUP_CRON` | 매일 03:30 UTC |
+| 권한 캐시 | Caffeine 로컬 캐시 | **단일 인스턴스 기준**. 다중 인스턴스는 Redis 전환 권장 |
 
 ### 3. 전체 테스트 실행 (단위 + 슬라이스 + Testcontainers + ArchUnit)
 ```bash
@@ -144,8 +156,8 @@ src/main/java/one/eone/app/
 | **Auth** | `POST` | `/api/v1/auth/refresh` | Public (Refresh Token) | 토큰 회전 갱신 (RTR & 재사용 탐지) |
 | **Auth** | `POST` | `/api/v1/auth/logout` | Authenticated | 현재 기기 세션 Refresh Token 폐기 및 쿠키 만료 |
 | **User** | `GET` | `/api/v1/users/me` | Authenticated | 내 프로필 및 보유 역할·권한 목록 조회 |
-| **User** | `PATCH` | `/api/v1/users/me` | Authenticated | 내 이름·비밀번호 변경 |
-| **User** | `DELETE` | `/api/v1/users/me` | Authenticated | 회원 탈퇴 (소프트 삭제 + 전체 세션 폐기, 추후 재가입 가능) |
+| **User** | `PATCH` | `/api/v1/users/me` | Authenticated | 내 이름·비밀번호 변경 (비밀번호 변경 시 전체 기기 Refresh Token 폐기) |
+| **User** | `DELETE` | `/api/v1/users/me` | Authenticated | 회원 탈퇴 (소프트 삭제 + 전체 세션 폐기 + 기존 Access Token 즉시 거부, 추후 재가입 가능) |
 | **Role** | `GET` | `/api/v1/admin/roles` | `ROLE_READ` | 전체 역할 및 권한 매핑 조회 |
 | **Role** | `PUT` | `/api/v1/admin/roles/{roleId}/permissions` | `ROLE_MANAGE` | 역할별 권한 일괄 수정 (+ 권한 캐시 즉시 무효화) |
 | **Menu** | `GET` | `/api/v1/menus/me` | Authenticated | 내 권한 기준 접근 가능 메뉴 트리 조회 |

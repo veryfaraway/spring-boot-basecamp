@@ -7,6 +7,7 @@ import java.util.UUID;
 import one.eone.app.domain.audit.SecurityAuditEvent;
 import one.eone.app.domain.audit.SecurityAuditEventType;
 import one.eone.app.domain.user.User;
+import one.eone.app.domain.user.UserPasswordChangedEvent;
 import one.eone.app.domain.user.UserRepository;
 import one.eone.app.domain.user.UserWithdrawnEvent;
 import one.eone.app.global.error.BusinessException;
@@ -176,6 +177,23 @@ public class AuthService {
         refreshTokenRepository.revokeAllByUserId(event.userId());
     }
 
+    /**
+     * 비밀번호 변경 = 자격 증명 교체. 탈취된 기존 세션이 남아 있지 않도록 같은 트랜잭션에서 모든 Refresh Token을 폐기한다.
+     * (이미 발급된 Access Token은 짧은 TTL 동안만 유효하며, 갱신은 불가능해진다.)
+     */
+    @EventListener
+    @Transactional
+    public void onUserPasswordChanged(UserPasswordChangedEvent event) {
+        int revokedCount = refreshTokenRepository.revokeAllByUserId(event.userId());
+        eventPublisher.publishEvent(new SecurityAuditEvent(
+                event.userId(),
+                SecurityAuditEventType.PASSWORD_CHANGED,
+                "user:" + event.userId(),
+                null,
+                Map.of("revokedRefreshTokens", revokedCount)
+        ));
+    }
+
     private void handleFailedCredentials(
             String normalizedEmail,
             ClientRequestMetadata metadata,
@@ -193,6 +211,8 @@ public class AuthService {
             return;
         }
 
+        // 동시 실패 요청 간 Lost Update 방지: 행 잠금을 잡고 커밋된 최신 카운터를 다시 읽은 뒤 증가시킨다.
+        userRepository.refreshWithPessimisticLock(existingUser);
         boolean newlyLocked = existingUser.recordLoginFailure(
                 MAX_FAILED_LOGIN_ATTEMPTS,
                 ACCOUNT_LOCK_DURATION,

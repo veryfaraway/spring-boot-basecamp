@@ -9,12 +9,15 @@ import one.eone.app.global.security.SecurityErrorCode;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.BindException;
 import org.springframework.validation.FieldError;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
@@ -102,6 +105,26 @@ public class GlobalExceptionHandler {
         return ResponseEntity
                 .status(CommonErrorCode.METHOD_NOT_ALLOWED.getStatus())
                 .body(ApiResponse.error(CommonErrorCode.METHOD_NOT_ALLOWED));
+    }
+
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<ApiResponse<Void>> handleMediaTypeNotSupported(HttpMediaTypeNotSupportedException ex) {
+        return ResponseEntity
+                .status(CommonErrorCode.UNSUPPORTED_MEDIA_TYPE.getStatus())
+                .body(ApiResponse.error(CommonErrorCode.UNSUPPORTED_MEDIA_TYPE));
+    }
+
+    /**
+     * 서비스 계층에서 번역하지 못한 제약 조건 위반·낙관적 락 충돌의 최후 방어선.
+     * 원인(SQL, 제약명)은 로그에만 남기고 클라이언트에는 409 CONFLICT_STATE만 노출한다.
+     * 사용자에게 의미 있는 메시지가 필요한 경우(예: 이메일 중복)는 서비스에서 도메인 ErrorCode로 먼저 번역한다.
+     */
+    @ExceptionHandler({DataIntegrityViolationException.class, OptimisticLockingFailureException.class})
+    public ResponseEntity<ApiResponse<Void>> handleConflict(Exception ex) {
+        log.warn("Untranslated persistence conflict: {}", ex.getClass().getSimpleName(), ex);
+        return ResponseEntity
+                .status(CommonErrorCode.CONFLICT_STATE.getStatus())
+                .body(ApiResponse.error(CommonErrorCode.CONFLICT_STATE));
     }
 
     @ExceptionHandler(AccessDeniedException.class)

@@ -73,6 +73,7 @@ public class UserService {
                 throw new BusinessException(UserErrorCode.INVALID_CURRENT_PASSWORD);
             }
             user.changePassword(passwordEncoder.encode(request.newPassword()));
+            eventPublisher.publishEvent(new UserPasswordChangedEvent(userId));
         }
 
         return UserProfileResponse.from(user, authorities);

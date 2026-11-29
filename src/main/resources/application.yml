@@ -1,8 +1,10 @@
 spring:
   application:
     name: spring-boot-basecamp
-  profiles:
-    default: local
+  # NOTE: 기본 프로파일을 두지 않는다(fail-fast).
+  #   프로파일 없이 jar를 실행하면 DB URL·JWT_SECRET이 없어 기동 단계에서 즉시 실패한다.
+  #   로컬 개발은 `./gradlew bootRun`(build.gradle.kts에서 local 기본 지정) 또는
+  #   `--spring.profiles.active=local`을 사용한다.
   jpa:
     open-in-view: false
     hibernate:
@@ -33,8 +35,14 @@ app:
   security:
     jwt:
       issuer: spring-boot-basecamp
-      secret: ${JWT_SECRET:local-dev-only-hmac-sha256-secret-key-at-least-32-bytes}
+      # 기본값 없음: 공개 저장소에 박힌 secret으로 운영 서버가 뜨는 사고를 원천 차단한다.
+      secret: ${JWT_SECRET}
       access-expiration: ${JWT_ACCESS_EXPIRATION_SECONDS:1800}s
       refresh-expiration: ${JWT_REFRESH_EXPIRATION_SECONDS:1209600}s
       refresh-cookie-name: refresh_token
       cookie-secure: ${JWT_COOKIE_SECURE:false}
+      # 만료된 Refresh Token 일괄 삭제 주기 (기본: 매일 03:30)
+      cleanup-cron: ${JWT_REFRESH_CLEANUP_CRON:0 30 3 * * *}
+    cors:
+      # 쉼표 구분 Origin 목록. 비워 두면 CORS 응답 헤더를 내보내지 않는다(= 브라우저 교차 출처 호출 차단).
+      allowed-origins: ${CORS_ALLOWED_ORIGINS:}

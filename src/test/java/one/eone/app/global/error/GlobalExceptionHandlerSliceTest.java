@@ -14,6 +14,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -139,6 +140,27 @@ class GlobalExceptionHandlerSliceTest {
                 .andExpect(jsonPath("$.error.message").value(CommonErrorCode.INTERNAL_SERVER_ERROR.getMessage()));
     }
 
+    @Test
+    @DisplayName("서비스에서 번역되지 않은 DataIntegrityViolationException은 500이 아니라 409 COMMON_005로 응답하고 SQL 상세를 숨긴다")
+    void translatesUnhandledDataIntegrityViolationTo409() throws Exception {
+        mockMvc.perform(get("/test/probe/integrity-violation"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code").value(CommonErrorCode.CONFLICT_STATE.getCode()))
+                .andExpect(jsonPath("$.error.message").value(CommonErrorCode.CONFLICT_STATE.getMessage()));
+    }
+
+    @Test
+    @DisplayName("지원하지 않는 Content-Type 요청은 415 COMMON_006 ApiResponse로 응답한다")
+    void handlesUnsupportedMediaType() throws Exception {
+        mockMvc.perform(post("/test/probe/validate")
+                        .contentType(MediaType.TEXT_PLAIN)
+                        .content("email=a@b.c"))
+                .andExpect(status().isUnsupportedMediaType())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.error.code").value(CommonErrorCode.UNSUPPORTED_MEDIA_TYPE.getCode()));
+    }
+
     record SampleRequest(
             @NotBlank @Email String email,
             @NotBlank @Size(min = 8) String password
@@ -167,6 +189,12 @@ class GlobalExceptionHandlerSliceTest {
         @GetMapping("/unexpected-error")
         ApiResponse<Void> unexpectedError() {
             throw new IllegalStateException("DB internal SQL syntax detail leaked");
+        }
+
+        @GetMapping("/integrity-violation")
+        ApiResponse<Void> integrityViolation() {
+            throw new DataIntegrityViolationException(
+                    "duplicate key value violates unique constraint \"uk_roles_code\"");
         }
     }
 

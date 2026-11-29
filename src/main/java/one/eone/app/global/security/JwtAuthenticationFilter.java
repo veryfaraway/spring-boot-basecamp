@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -67,7 +68,16 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             }
 
             UserAuthorityResolver resolver = authorityResolverProvider.getIfAvailable();
-            Set<String> authorities = resolver != null ? resolver.resolveAuthorities(userId) : Set.of();
+            Optional<Set<String>> resolved = resolver != null
+                    ? resolver.resolveAuthorities(userId)
+                    : Optional.of(Set.of());
+            if (resolved.isEmpty()) {
+                // 서명·만료는 유효하지만 주체가 탈퇴/삭제되어 더 이상 활성 사용자가 아닌 경우
+                log.debug("Rejected access token of inactive principal: userId={}", userId);
+                request.setAttribute(CustomAuthenticationEntryPoint.AUTH_ERROR_ATTRIBUTE, SecurityErrorCode.INVALID_TOKEN);
+                return;
+            }
+            Set<String> authorities = resolved.get();
 
             AuthenticatedUser principal = new AuthenticatedUser(userId, email, authorities);
             List<SimpleGrantedAuthority> grantedAuthorities = authorities.stream()

@@ -24,7 +24,7 @@ public class OpenApiConfig {
         return new OpenAPI()
                 .info(new Info()
                         .title("Spring Boot Basecamp API")
-                        .version("v1.0.0")
+                        .version("v1.1.0")
                         .description("Java 25 LTS + Spring Boot 4 Production Backend Template API"))
                 .addSecurityItem(new SecurityRequirement().addList(BEARER_SCHEME_NAME))
                 .components(new Components().addSecuritySchemes(BEARER_SCHEME_NAME, bearerScheme));
